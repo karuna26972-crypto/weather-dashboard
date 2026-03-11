@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ATMOS — Live Weather</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0c10;
+      --surface: #111318;
+      --border: rgba(255,255,255,0.07);
+      --text: #f0f2f5;
+      --muted: #6b7280;
+      --accent: #4af3c8;
+      --accent2: #f3914a;
+      --accent3: #a84af3;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 3rem 1.5rem 4rem;
+      overflow-x: hidden;
+    }
+
+    /* Background noise texture */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      opacity: 0.4;
+      z-index: 0;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 3.5rem;
+      position: relative;
+      z-index: 1;
+    }
+
+    .logo {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(4rem, 10vw, 7rem);
+      letter-spacing: 0.12em;
+      line-height: 1;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--text) 50%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .tagline {
+      font-size: 0.75rem;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 0.25rem;
+    }
+
+    /* Spinner */
+    #spinner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.25rem;
+      margin-top: 4rem;
+      position: relative;
+      z-index: 1;
+    }
+
+    .ring {
+      width: 56px;
+      height: 56px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .spinner-text {
+      font-size: 0.7rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* Error */
+    #error-state {
+      display: none;
+      text-align: center;
+      padding: 2rem;
+      position: relative;
+      z-index: 1;
+    }
+
+    .error-icon {
+      font-size: 3rem;
+      margin-bottom: 1rem;
+    }
+
+    .error-msg {
+      color: var(--accent2);
+      font-size: 0.85rem;
+      letter-spacing: 0.05em;
+    }
+
+    /* Cards Grid */
+    #cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.5rem;
+      max-width: 1000px;
+      width: 100%;
+      position: relative;
+      z-index: 1;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 2rem;
+      position: relative;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(20px);
+      animation: fadeUp 0.6s ease forwards;
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 24px 48px rgba(0,0,0,0.4);
+    }
+
+    .card:nth-child(1) { animation-delay: 0.05s; --card-accent: var(--accent); }
+    .card:nth-child(2) { animation-delay: 0.15s; --card-accent: var(--accent2); }
+    .card:nth-child(3) { animation-delay: 0.25s; --card-accent: var(--accent3); }
+
+    @keyframes fadeUp {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Card glow */
+    .card::before {
+      content: '';
+      position: absolute;
+      top: -60px;
+      right: -60px;
+      width: 180px;
+      height: 180px;
+      background: var(--card-accent);
+      border-radius: 50%;
+      opacity: 0.06;
+      filter: blur(40px);
+      transition: opacity 0.3s;
+    }
+
+    .card:hover::before { opacity: 0.12; }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 1.75rem;
+    }
+
+    .city-name {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 2rem;
+      letter-spacing: 0.08em;
+      line-height: 1;
+      color: var(--text);
+    }
+
+    .city-country {
+      font-size: 0.7rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .weather-emoji {
+      font-size: 2.6rem;
+      line-height: 1;
+      filter: drop-shadow(0 0 12px rgba(255,255,255,0.15));
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin-bottom: 1.5rem;
+    }
+
+    .temp-row {
+      display: flex;
+      align-items: baseline;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .temperature {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 3.5rem;
+      line-height: 1;
+      color: var(--card-accent);
+      letter-spacing: 0.02em;
+    }
+
+    .temp-unit {
+      font-size: 1.2rem;
+      color: var(--muted);
+      font-weight: 300;
+    }
+
+    .condition {
+      font-size: 0.8rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 1.5rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .live-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    .coords {
+      font-size: 0.62rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    footer {
+      margin-top: 3rem;
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      opacity: 0.5;
+      position: relative;
+      z-index: 1;
+    }
+
+    footer a { color: inherit; text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">ATMOS</div>
+    <p class="tagline">Real-time weather &mdash; three cities, one glance</p>
+  </header>
+
+  <div id="spinner">
+    <div class="ring"></div>
+    <p class="spinner-text">Fetching live data&hellip;</p>
+  </div>
+
+  <div id="error-state">
+    <div class="error-icon">⚡</div>
+    <p class="error-msg" id="error-msg">Could not fetch weather data.</p>
+  </div>
+
+  <div id="cards"></div>
+
+  <footer>Data via <a href="https://open-meteo.com" target="_blank">Open-Meteo</a> &mdash; No API key required</footer>
+
+  <script>
+    const CITIES = [
+      { name: "New York",   country: "US", lat: 40.7128,  lon: -74.0060  },
+      { name: "Tokyo",      country: "JP", lat: 35.6762,  lon:  139.6503 },
+      { name: "London",     country: "GB", lat: 51.5074,  lon:   -0.1278 },
+    ];
+
+    // WMO Weather Code → { label, emoji }
+    function interpretWeatherCode(code) {
+      if (code === 0)               return { label: "Clear Sky",          emoji: "☀️"  };
+      if (code <= 2)                return { label: "Partly Cloudy",      emoji: "⛅"  };
+      if (code === 3)               return { label: "Overcast",           emoji: "☁️"  };
+      if (code <= 49)               return { label: "Foggy",              emoji: "🌫️" };
+      if (code <= 57)               return { label: "Drizzle",            emoji: "🌦️" };
+      if (code <= 67)               return { label: "Rain",               emoji: "🌧️" };
+      if (code <= 77)               return { label: "Snow",               emoji: "❄️"  };
+      if (code <= 82)               return { label: "Rain Showers",       emoji: "🌧️" };
+      if (code <= 86)               return { label: "Snow Showers",       emoji: "🌨️" };
+      if (code <= 99)               return { label: "Thunderstorm",       emoji: "⛈️"  };
+      return { label: "Unknown", emoji: "🌡️" };
+    }
+
+    function buildURL(city) {
+      return `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weathercode&temperature_unit=celsius&timezone=auto`;
+    }
+
+    async function fetchWeather(city) {
+      const res = await fetch(buildURL(city));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return {
+        city,
+        temp: Math.round(data.current.temperature_2m),
+        code: data.current.weathercode,
+      };
+    }
+
+    function renderCard(result) {
+      const { city, temp, code } = result;
+      const { label, emoji } = interpretWeatherCode(code);
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="card-top">
+          <div>
+            <div class="city-name">${city.name}</div>
+            <div class="city-country">${city.country}</div>
+          </div>
+          <div class="weather-emoji">${emoji}</div>
+        </div>
+        <div class="divider"></div>
+        <div class="temp-row">
+          <span class="temperature">${temp}</span>
+          <span class="temp-unit">°C</span>
+        </div>
+        <div class="condition">${label}</div>
+        <div class="card-footer">
+          <div class="live-badge">
+            <div class="live-dot"></div>Live
+          </div>
+          <div class="coords">${city.lat}° N, ${Math.abs(city.lon)}° ${city.lon >= 0 ? 'E' : 'W'}</div>
+        </div>
+      `;
+      return card;
+    }
+
+    async function init() {
+      const spinner = document.getElementById('spinner');
+      const errorState = document.getElementById('error-state');
+      const cardsEl = document.getElementById('cards');
+
+      try {
+        // Fetch all three cities simultaneously
+        const results = await Promise.all(CITIES.map(fetchWeather));
+
+        spinner.style.display = 'none';
+        results.forEach(r => cardsEl.appendChild(renderCard(r)));
+
+      } catch (err) {
+        spinner.style.display = 'none';
+        errorState.style.display = 'block';
+        document.getElementById('error-msg').textContent =
+          `Failed to load weather data: ${err.message}`;
+        console.error(err);
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
